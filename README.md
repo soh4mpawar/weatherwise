@@ -1,119 +1,159 @@
-# WeatherWise (Django Weather Web App)
+# WeatherWise
 
-WeatherWise is a Django-based weather dashboard with:
-- Current weather and forecast views
-- User registration/login/logout
-- User profile settings (default city, units, mood suggestions)
-- Favorite locations
-- Django admin support for Users, Profiles, and Favorites
+A full-stack Django weather dashboard for checking current conditions, 5-day temperature trends, 24-hour precipitation estimates, and interactive city maps, with user accounts for saving favorite locations and display preferences.
+
+## Screenshots
+
+### Landing Page
+![WeatherWise Landing Page](docs/screenshots/landing.png)
+
+### Live Weather Dashboard
+![WeatherWise Dashboard Overview](docs/screenshots/dashboard-hero.png)
+
+### 5-Day Temperature Forecast & Conditions
+![WeatherWise Forecast Chart and Conditions](docs/screenshots/dashboard-charts.png)
+
+### Profile & Preferences
+![WeatherWise Profile Settings](docs/screenshots/profile.png)
+
+## Features
+
+- **Live Weather Overview**: Displays current temperature, "feels like" temperature, condition summary, humidity, wind speed, visibility, atmospheric pressure, and cloud cover.
+- **5-Day Temperature Chart**: Plots daily High, Average, and Low temperatures using Chart.js, supporting both Celsius (`metric`) and Fahrenheit (`imperial`).
+- **24-Hour Precipitation Breakdown**: Visualizes upcoming 3-hour forecast buckets along with total rainfall/snowfall, peak chance, and peak intensity.
+- **Wind Compass & Map**: Includes a directional wind dial and a Leaflet map centered on the searched city coordinates (with optional OpenWeatherMap cloud tile overlay when an API key is configured).
+- **API Fallback & Caching**: Uses OpenWeatherMap when `OPENWEATHER_API_KEY` is configured and automatically falls back to Open-Meteo geocoding and forecast APIs when no key is set or a request fails, with Django cache support.
+- **User Accounts & Favorites**: Supports registration, login/logout, password changes, per-user settings (`default_city`, `units`, `show_mood_suggestions`), and saving/removing favorite cities.
+- **Admin Integration**: Customizes Django Admin (`weather/admin.py`) with inline `UserProfile` and `FavoriteLocation` management on the `User` admin page.
 
 ## Tech Stack
-- Python 3.13
-- Django 6.0.4
-- SQLite (default database)
-- Requests (for weather API calls)
+
+- **Backend**: Python 3.12+, Django, Requests
+- **Database**: SQLite (`db.sqlite3`, created locally on migrate)
+- **Frontend**: Django Templates, Bootstrap 5, Font Awesome 6, Chart.js 4, Leaflet 1.9
+- **Weather APIs**: OpenWeatherMap (primary when configured) & Open-Meteo (fallback)
 
 ## Project Structure
 
 ```text
 weatherwise/
-  weatherwise/
-    manage.py
-    .env.example
-    weather/
-    weatherwise/
-  .gitignore
-  README.md
+├── .gitignore
+├── README.md
+├── docs/
+│   └── screenshots/
+└── weatherwise/
+    ├── .env.example
+    ├── .vscode/
+    │   └── tasks.json
+    ├── manage.py
+    ├── static/
+    │   └── weather/
+    │       └── js/
+    │           └── dashboard.js
+    ├── templates/
+    │   └── weather/
+    │       ├── base.html
+    │       ├── dashboard.html
+    │       ├── home.html
+    │       ├── login.html
+    │       ├── password_change.html
+    │       ├── profile.html
+    │       └── register.html
+    ├── weather/
+    │   ├── migrations/
+    │   ├── admin.py
+    │   ├── apps.py
+    │   ├── forms.py
+    │   ├── models.py
+    │   ├── tests.py
+    │   ├── urls.py
+    │   ├── views.py
+    │   └── weather_api.py
+    └── weatherwise/
+        ├── asgi.py
+        ├── settings.py
+        ├── urls.py
+        └── wsgi.py
 ```
 
-## Prerequisites
-- Python 3.10+ (tested with 3.13)
-- pip
+## Setup & Local Run
 
-## Setup
+1. **Clone the repository**
 
-1. Clone the repository
+   ```bash
+   git clone https://github.com/soh4mpawar/weatherwise.git
+   cd weatherwise
+   ```
 
-```bash
-git clone https://github.com/soh4mpawar/weatherwise.git
-cd weatherwise
-```
+2. **Create and activate a virtual environment**
 
-2. Create and activate virtual environment
+   Windows (PowerShell):
+   ```powershell
+   python -m venv weatherwise\.venv
+   .\weatherwise\.venv\Scripts\Activate.ps1
+   ```
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-```
+   macOS / Linux:
+   ```bash
+   python3 -m venv weatherwise/.venv
+   source weatherwise/.venv/bin/activate
+   ```
 
-3. Install dependencies
+3. **Install dependencies**
 
-```bash
-pip install django requests
-```
+   ```bash
+   pip install django requests
+   ```
 
-4. Configure environment variables
+4. **Configure environment variables (optional for Open-Meteo fallback)**
 
-Create a file at `weatherwise/.env` using `weatherwise/.env.example` as reference.
+   Create `weatherwise/.env` based on `weatherwise/.env.example`:
 
-Example:
+   ```env
+   DJANGO_SECRET_KEY=your-secret-key-here
+   OPENWEATHER_API_KEY=your-openweather-api-key-here
+   ```
 
-```env
-DJANGO_SECRET_KEY=your-secret-key-here
-OPENWEATHER_API_KEY=your-openweather-api-key-here
-```
+   If `OPENWEATHER_API_KEY` is omitted, the dashboard automatically uses Open-Meteo for geocoding, current weather, and forecasts.
 
-## Run the Project
+5. **Run database migrations and start the server**
 
-From `weatherwise/weatherwise` (where `manage.py` is located):
+   ```bash
+   cd weatherwise
+   python manage.py migrate
+   python manage.py runserver
+   ```
 
-```bash
-python manage.py migrate
-python manage.py runserver
-```
+   Open `http://127.0.0.1:8000/` in your browser.
 
-Open in browser:
-- App: `http://127.0.0.1:8000/`
-- Admin: `http://127.0.0.1:8000/admin/`
+6. **Create an admin account (optional)**
 
-## Authentication & Admin
+   ```bash
+   python manage.py createsuperuser
+   ```
 
-- Register a normal user from `/register/`
-- Login from `/login/`
-- Logout from navbar button
+   Then visit `http://127.0.0.1:8000/admin/`.
 
-To create an admin user:
+## Routes
 
-```bash
-python manage.py createsuperuser
-```
+| Route | Access | Description |
+| --- | --- | --- |
+| `/` | Public | Landing page with feature overview and quick entry |
+| `/dashboard/` | Public / Auth | Weather dashboard (`?city=<name>` supported) |
+| `/register/` | Public | Create a new user account |
+| `/login/` | Public | Sign in to an existing account |
+| `/logout/` | Auth | Sign out and redirect to home |
+| `/profile/` | Auth | Update default city, units, and mood suggestions |
+| `/profile/password/` | Auth | Change account password |
+| `/add-favorite/` | Auth (POST) | Save a city to favorites |
+| `/remove-favorite/<id>/` | Auth | Remove a saved city |
+| `/weather-data/` | Public | JSON endpoint returning current and forecast data |
+| `/admin/` | Staff | Django admin panel |
 
-## Main Routes
-- `/` home
-- `/dashboard/` weather dashboard
-- `/register/` register account
-- `/login/` login
-- `/logout/` logout
-- `/profile/` user settings
-- `/profile/password/` password change
+## Data Models
 
-## Notes
-- `.env` is intentionally git-ignored for security.
-- Do not commit real API keys.
-- If `OPENWEATHER_API_KEY` is unavailable or fails, the app can use fallback weather providers implemented in code.
-
-## Troubleshooting
-
-1. Secret push blocked on GitHub
-- Ensure `.env` is not tracked.
-- Keep only placeholders in `.env.example`.
-
-2. Admin access denied
-- Make sure the account has `is_staff=True` and `is_superuser=True`.
-
-3. Weather not loading
-- Verify internet connection and API key.
-- Check that `.env` exists at `weatherwise/.env`.
+- **`UserProfile`**: One-to-one with Django `User`, storing `default_city` (default `'London'`), `units` (`'metric'` or `'imperial'`), and `show_mood_suggestions` (boolean). Automatically created via `post_save` signal on user creation.
+- **`FavoriteLocation`**: Foreign key to `User`, storing `city_name`, `lat`, and `lon`, with a `unique_together` constraint on `(user, city_name)`.
 
 ## Author
 
@@ -121,4 +161,4 @@ python manage.py createsuperuser
 
 ## License
 
-For educational/lab use.
+For educational and personal use.
