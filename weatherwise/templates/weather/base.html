@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>WeatherWise — Real-Time Weather Intelligence</title>
+    <meta name="description" content="Real-time weather analytics, interactive maps, 5-day forecasts, and personalized insights.">
+    <meta name="author" content="Soham Pawar">
+
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;14..32,400;14..32,500;14..32,600;14..32,700&display=swap" rel="stylesheet">
+
+    <!-- Bootstrap 5 -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Font Awesome 6 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Leaflet -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"/>
+
+    {% load static %}
+
+    <style>
+        /* ── Base ── */
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+        :root {
+            --sky-deep:    #07112e;
+            --sky-mid:     #0e2248;
+            --sky-light:   #1a3a6e;
+            --accent-blue: #3b82f6;
+            --accent-cyan: #38bdf8;
+            --glass-bg:    rgba(10, 20, 40, 0.55);
+            --glass-border: rgba(96, 165, 250, 0.22);
+            --text-primary: #f0f4ff;
+            --text-muted:   rgba(200, 220, 255, 0.6);
+        }
+
+        html { scroll-behavior: smooth; }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: var(--sky-deep);
+            color: var(--text-primary);
+            overflow-x: hidden;
+            min-height: 100vh;
+        }
+
+        /* ── Sky Background ── */
+        .wx-sky-bg {
+            position: fixed;
+            inset: 0;
+            z-index: -2;
+            background: linear-gradient(160deg, #07112e 0%, #0d1f42 40%, #162f5e 75%, #1e4580 100%);
+            overflow: hidden;
+        }
+
+        /* Slow drifting aurora blob */
+        .wx-sky-bg::before {
+            content: '';
+            position: absolute;
+            width: 180%;
+            height: 180%;
+            top: -40%;
+            left: -40%;
+            background:
+                radial-gradient(ellipse 55% 40% at 25% 35%, rgba(56, 189, 248, 0.13) 0%, transparent 65%),
+                radial-gradient(ellipse 40% 50% at 75% 20%, rgba(99, 102, 241, 0.1) 0%, transparent 60%);
+            animation: auroraShift 40s ease-in-out infinite alternate;
+        }
+
+        /* Warm horizon glow */
+        .wx-sky-bg::after {
+            content: '';
+            position: absolute;
+            width: 100%;
+            height: 40%;
+            bottom: 0;
+            left: 0;
+            background: radial-gradient(ellipse 80% 60% at 50% 120%, rgba(251, 146, 60, 0.1) 0%, transparent 70%);
+            animation: horizonBreath 22s ease-in-out infinite alternate;
+        }
+
+        @keyframes auroraShift {
+            0%   { transform: translate(0%, 0%) rotate(0deg);   opacity: 0.7; }
+            100% { transform: translate(-4%, 3%) rotate(2.5deg); opacity: 1;   }
+        }
+        @keyframes horizonBreath {
+            0%   { opacity: 0.4; }
+            100% { opacity: 0.85; }
+        }
+
+        /* Star field canvas */
+        #wxStarCanvas {
+            position: fixed;
+            inset: 0;
+            z-index: -1;
+            pointer-events: none;
+        }
+
+        /* ── Navbar ── */
+        .wx-nav {
+            background: rgba(5, 14, 30, 0.72);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border-bottom: 1px solid rgba(56, 189, 248, 0.2);
+            padding: 0.42rem 0;
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+            box-shadow: 0 4px 24px -4px rgba(0, 0, 0, 0.5);
+            transition: background 0.3s ease;
+        }
+        .wx-nav-row {
+            min-height: 54px;
+            flex-wrap: nowrap !important;
+            align-items: center;
+        }
+        .wx-nav .navbar-collapse {
+            align-items: center;
+        }
+        .wx-nav .navbar-nav {
+            margin-bottom: 0;
+            align-items: center;
+        }
+        @media (min-width: 992px) {
+            .wx-nav .navbar-collapse {
+                flex: 0 0 auto;
+            }
+            .wx-nav .navbar-nav {
+                flex-direction: row;
+                flex-wrap: nowrap;
+                gap: 0.35rem;
+            }
+            .wx-nav .navbar-nav .nav-item {
+                margin-left: 0 !important;
+            }
+            .wx-nav .navbar-nav .nav-link {
+                white-space: nowrap;
+            }
+        }
+        .wx-nav .nav-item {
+            display: flex;
+            align-items: center;
+        }
+
+        /* Brand */
+        .wx-brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            text-decoration: none;
+        }
+        .wx-brand-icon {
+            width: 36px;
+            height: 36px;
+            background: linear-gradient(135deg, #2563eb, #7c3aed);
+            border-radius: 11px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.1rem;
+            box-shadow: 0 6px 18px rgba(37, 99, 235, 0.35);
+            transition: transform 0.2s ease, box-shadow 0.2s;
+            flex-shrink: 0;
+        }
+        .wx-brand:hover .wx-brand-icon {
+            transform: scale(1.05) rotate(4deg);
+            box-shadow: 0 10px 24px rgba(37, 99, 235, 0.5);
+        }
+        .wx-brand-name {
+            font-size: 1.15rem;
+            font-weight: 700;
+            letter-spacing: -0.3px;
+            line-height: 1;
+        }
+        .wx-brand-name .part1 {
+            background: linear-gradient(120deg, #fff, #93c5fd);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+        .wx-brand-name .part2 {
+            color: #7dd3fc;
+            font-weight: 500;
+        }
+        .wx-brand-sub {
+            font-size: 0.65rem;
+            color: var(--text-muted);
+            letter-spacing: 1.2px;
+            text-transform: uppercase;
+            margin-top: 2px;
+        }
+
+        /* Nav links */
+        .wx-nav .nav-link {
+            color: rgba(220, 235, 255, 0.85);
+            font-size: 0.84rem;
+            font-weight: 500;
+            padding: 0.34rem 0.82rem;
+            border-radius: 50px;
+            border: 0.5px solid transparent;
+            transition: all 0.18s ease;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            line-height: 1.2;
+            white-space: nowrap;
+        }
+        .wx-nav .nav-link:hover,
+        .wx-nav .nav-link.active {
+            background: rgba(56, 189, 248, 0.15);
+            border-color: rgba(56, 189, 248, 0.3);
+            color: white;
+        }
+        .wx-nav .nav-link-cta {
+            background: linear-gradient(105deg, #2563eb, #7c3aed);
+            color: white !important;
+            border-color: transparent !important;
+            box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35);
+        }
+        .wx-nav .nav-link-cta:hover {
+            background: linear-gradient(105deg, #3b82f6, #8b5cf6);
+            box-shadow: 0 8px 20px rgba(37, 99, 235, 0.5);
+            transform: translateY(-1px);
+        }
+        .wx-logout-form {
+            margin: 0;
+        }
+        .wx-logout-btn {
+            background: none;
+            width: 100%;
+            text-align: left;
+            cursor: pointer;
+        }
+        @media (min-width: 992px) {
+            .wx-logout-btn {
+                width: auto;
+                text-align: center;
+            }
+        }
+        .wx-nav .navbar-toggler {
+            border: 0.5px solid rgba(56, 189, 248, 0.3);
+            border-radius: 10px;
+            padding: 6px 10px;
+            color: white;
+            background: rgba(56, 189, 248, 0.1);
+        }
+        .wx-nav .navbar-toggler:focus { box-shadow: none; }
+
+        /* ── Top status bar ── */
+        .wx-status-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 1.4rem;
+        }
+        .wx-clock-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(0, 0, 0, 0.4);
+            border: 0.5px solid rgba(255, 215, 140, 0.35);
+            border-radius: 50px;
+            padding: 5px 16px;
+            font-size: 0.82rem;
+            font-weight: 500;
+            color: #fde68a;
+            backdrop-filter: blur(8px);
+        }
+        .wx-clock-pill i { opacity: 0.8; }
+        .wx-mood-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(14, 34, 72, 0.6);
+            border: 0.5px solid rgba(56, 189, 248, 0.25);
+            border-radius: 50px;
+            padding: 5px 16px;
+            font-size: 0.82rem;
+            font-weight: 500;
+            backdrop-filter: blur(8px);
+        }
+        .wx-live-dot {
+            width: 6px;
+            height: 6px;
+            background: #4ade80;
+            border-radius: 50%;
+            animation: liveBlink 1.8s ease-in-out infinite;
+        }
+        @keyframes liveBlink {
+            0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.5); }
+            50%       { opacity: 0.5; box-shadow: 0 0 0 4px rgba(74, 222, 128, 0); }
+        }
+
+        /* ── Main glass wrapper ── */
+        .wx-main-wrap {
+            background: rgba(8, 18, 36, 0.42);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border-radius: 24px;
+            padding: 1.4rem 1.6rem;
+            margin-bottom: 2rem;
+            border: 0.5px solid rgba(96, 165, 250, 0.18);
+            box-shadow: 0 24px 48px -16px rgba(0, 0, 0, 0.6), inset 0 0.5px 0 rgba(255,255,255,0.05);
+        }
+
+        /* ── Messages ── */
+        .wx-message {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: rgba(0, 25, 50, 0.7);
+            border-left: 3px solid var(--accent-blue);
+            border-radius: 12px;
+            padding: 12px 16px;
+            margin-bottom: 1rem;
+            font-size: 0.88rem;
+            backdrop-filter: blur(6px);
+        }
+        .wx-message.success { border-color: #4ade80; }
+        .wx-message.error   { border-color: #f87171; }
+        .wx-message.warning { border-color: #fbbf24; }
+        .wx-msg-close {
+            margin-left: auto;
+            background: none;
+            border: none;
+            color: rgba(255,255,255,0.5);
+            cursor: pointer;
+            font-size: 0.85rem;
+            padding: 2px 6px;
+            border-radius: 6px;
+            transition: color 0.15s;
+        }
+        .wx-msg-close:hover { color: white; }
+
+        /* ── Shared card style ── */
+        .wx-card {
+            background: rgba(10, 22, 42, 0.6);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border-radius: 18px;
+            border: 0.5px solid rgba(96, 165, 250, 0.2);
+            color: var(--text-primary);
+            transition: border-color 0.2s ease, transform 0.2s ease;
+            overflow: hidden;
+        }
+        .wx-card:hover {
+            border-color: rgba(56, 189, 248, 0.45);
+            transform: translateY(-2px);
+        }
+
+        /* ── Form elements (global overrides) ── */
+        .form-control, .form-select, input, select, textarea {
+            background: rgba(8, 18, 38, 0.75) !important;
+            border: 0.5px solid rgba(96, 165, 250, 0.4) !important;
+            border-radius: 12px !important;
+            color: white !important;
+            padding: 0.6rem 1rem !important;
+            font-size: 0.9rem;
+            transition: border-color 0.18s;
+        }
+        .form-control:focus, input:focus, select:focus {
+            border-color: var(--accent-blue) !important;
+            outline: none !important;
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2) !important;
+        }
+        .form-label { font-weight: 500; font-size: 0.85rem; color: rgba(200, 220, 255, 0.8); }
+
+        /* ── Buttons ── */
+        .btn {
+            border-radius: 50px;
+            font-weight: 600;
+            font-size: 0.88rem;
+            transition: all 0.18s;
+        }
+        .btn-primary, button[type="submit"] {
+            background: linear-gradient(105deg, #2563eb, #7c3aed);
+            border: none;
+            box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3);
+        }
+        .btn-primary:hover, button[type="submit"]:hover {
+            background: linear-gradient(105deg, #3b82f6, #8b5cf6);
+            box-shadow: 0 8px 20px rgba(37, 99, 235, 0.45);
+            transform: translateY(-1px);
+        }
+
+        /* ── Links ── */
+        a { color: #93c5fd; text-decoration: none; transition: color 0.15s; }
+        a:hover { color: white; }
+
+        /* ── Tables ── */
+        .table { color: #e2ecff; }
+        .table-striped > tbody > tr:nth-of-type(odd) > * {
+            background-color: rgba(59, 130, 246, 0.07);
+            color: #e2ecff;
+        }
+
+        /* ── Leaflet ── */
+        .leaflet-container {
+            border-radius: 14px;
+            background: #0b1220;
+        }
+        .leaflet-control-attribution {
+            background: rgba(0,0,0,0.5) !important;
+            font-size: 9px;
+            backdrop-filter: blur(4px);
+        }
+
+        /* ── Footer ── */
+        .wx-footer {
+            background: rgba(2, 8, 18, 0.75);
+            backdrop-filter: blur(10px);
+            border-top: 0.5px solid rgba(59, 130, 246, 0.2);
+            padding: 1.4rem 0;
+            margin-top: 2rem;
+            font-size: 0.8rem;
+            color: rgba(180, 210, 255, 0.6);
+        }
+        .wx-footer .footer-brand {
+            font-weight: 600;
+            font-size: 0.9rem;
+            color: rgba(180, 210, 255, 0.85);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .wx-footer .footer-brand i { color: var(--accent-cyan); }
+        .wx-footer a { color: rgba(180, 210, 255, 0.55); }
+        .wx-footer a:hover { color: white; }
+
+        /* ── Scrollbar ── */
+        ::-webkit-scrollbar { width: 5px; }
+        ::-webkit-scrollbar-track { background: #060e1e; }
+        ::-webkit-scrollbar-thumb { background: #2563eb; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #3b82f6; }
+
+        /* ── Responsive ── */
+        @media (max-width: 768px) {
+            .wx-main-wrap { padding: 1rem 0.9rem; border-radius: 16px; }
+            .wx-status-bar { flex-direction: column; align-items: flex-start; }
+        }
+
+        /* ── Entrance animation ── */
+        .wx-fade-in {
+            opacity: 0;
+            transform: translateY(12px);
+            transition: opacity 0.6s ease, transform 0.55s ease;
+        }
+        .wx-fade-in.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    </style>
+</head>
+<body>
+
+<!-- Sky background -->
+<div class="wx-sky-bg"></div>
+<canvas id="wxStarCanvas"></canvas>
+
+<!-- ── Navigation ── -->
+<nav class="wx-nav">
+    <div class="container">
+        <div class="d-flex align-items: center justify-content-between w-100 flex-wrap gap-2 wx-nav-row">
+
+            <!-- Brand -->
+            <a class="wx-brand" href="{% url 'home' %}">
+                <div class="wx-brand-icon">
+                    <i class="fas fa-cloud-moon" style="color:white;"></i>
+                </div>
+                <div>
+                    <div class="wx-brand-name">
+                        <span class="part1">Weather</span><span class="part2">Wise</span>
+                    </div>
+                    <div class="wx-brand-sub">Atmospheric Intelligence</div>
+                </div>
+            </a>
+
+            <!-- Toggler -->
+            <button class="navbar-toggler d-lg-none" type="button"
+                    data-bs-toggle="collapse" data-bs-target="#wxNav"
+                    aria-label="Toggle navigation">
+                <i class="fas fa-bars"></i>
+            </button>
+
+            <!-- Links -->
+            <div class="collapse navbar-collapse d-lg-flex justify-content-end" id="wxNav">
+                <ul class="navbar-nav align-items-center gap-1 mt-2 mt-lg-0">
+                    <li class="nav-item">
+                        <a class="nav-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}"
+                           href="{% url 'dashboard' %}">
+                            <i class="fas fa-chart-line"></i> Dashboard
+                        </a>
+                    </li>
+                    {% if user.is_authenticated %}
+                    <li class="nav-item">
+                        <a class="nav-link {% if request.resolver_match.url_name == 'profile' %}active{% endif %}"
+                           href="{% url 'profile' %}">
+                            <i class="fas fa-sliders-h"></i> Settings
+                        </a>
+                    </li>
+                    <li class="nav-item ms-1">
+                        <form method="post" action="{% url 'logout' %}" class="wx-logout-form">
+                            {% csrf_token %}
+                            <button type="submit" class="nav-link nav-link-cta wx-logout-btn">
+                                <i class="fas fa-sign-out-alt"></i> Logout
+                            </button>
+                        </form>
+                    </li>
+                    {% else %}
+                    <li class="nav-item">
+                        <a class="nav-link {% if request.resolver_match.url_name == 'login' %}active{% endif %}"
+                           href="{% url 'login' %}">
+                            <i class="fas fa-key"></i> Login
+                        </a>
+                    </li>
+                    <li class="nav-item ms-1">
+                        <a class="nav-link nav-link-cta" href="{% url 'register' %}">
+                            <i class="fas fa-user-plus"></i> Sign Up
+                        </a>
+                    </li>
+                    {% endif %}
+                </ul>
+            </div>
+
+        </div>
+    </div>
+</nav>
+
+<!-- ── Main ── -->
+<main>
+    <div class="container py-3 py-md-4">
+
+        <!-- Status bar -->
+        <div class="wx-status-bar">
+            <div class="wx-clock-pill">
+                <i class="far fa-clock"></i>
+                <span id="wxTime"></span>
+                &nbsp;·&nbsp;
+                <span id="wxDate"></span>
+            </div>
+            <div class="wx-mood-pill">
+                <span class="wx-live-dot"></span>
+                Atmospheric Intelligence &nbsp;·&nbsp;
+                <span id="wxMood">Clear Skies Ahead</span>
+            </div>
+        </div>
+
+        <!-- Messages -->
+        {% if messages %}
+            {% for message in messages %}
+            <div class="wx-message {% if message.tags %}{{ message.tags }}{% endif %}" role="alert">
+                <i class="fas fa-cloud-sun-rain" style="color:var(--accent-cyan);flex-shrink:0;"></i>
+                <span>{{ message }}</span>
+                <button class="wx-msg-close" onclick="this.parentElement.remove()" aria-label="Close">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            {% endfor %}
+        {% endif %}
+
+        <!-- Glass wrapper -->
+        <div class="wx-main-wrap wx-fade-in">
+            {% block content %}{% endblock %}
+        </div>
+
+    </div>
+</main>
+
+<!-- ── Footer ── -->
+<footer class="wx-footer">
+    <div class="container d-flex flex-wrap align-items-center justify-content-between gap-3">
+        <div class="footer-brand">
+            <i class="fas fa-cloud-sun"></i>
+            WeatherWise Portal
+        </div>
+        <div>
+            <i class="fas fa-satellite-dish me-1"></i>
+            Real-time analytics &nbsp;·&nbsp; Interactive maps &nbsp;·&nbsp; Data via OpenWeatherMap
+        </div>
+        <div>
+            <i class="fas fa-copyright me-1"></i>
+            <span id="wxYear"></span> WeatherWise &nbsp;·&nbsp; Soham Pawar
+            (<a href="mailto:sohampawar020505@gmail.com" style="color: inherit; text-decoration: none;">sohampawar020505@gmail.com</a>)
+        </div>
+    </div>
+</footer>
+
+<!-- ── Scripts ── -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet-src.min.js"></script>
+
+<script>
+(function () {
+    /* ── Clock ── */
+    function tick() {
+        var now = new Date();
+        var t = document.getElementById('wxTime');
+        var d = document.getElementById('wxDate');
+        if (t) t.textContent = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        if (d) d.textContent = now.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+    }
+    tick();
+    setInterval(tick, 1000);
+
+    /* ── Footer year ── */
+    var yr = document.getElementById('wxYear');
+    if (yr) yr.textContent = new Date().getFullYear();
+
+    /* ── Weather mood cycling ── */
+    var moods = [
+        '☀️ Mostly Sunny', '🌤️ Partly Cloudy', '🌦️ Fresh Breeze', '⛅ High Pressure',
+        '🌈 Isolated Showers', '❄️ Cool Front', '🌙 Starry Night', '🌊 Coastal Mist',
+        '🌿 Spring Glow', '🍂 Autumn Calm'
+    ];
+    var moodEl = document.getElementById('wxMood');
+    if (moodEl) {
+        var h = new Date().getHours();
+        moodEl.textContent = moods[Math.floor((h / 24) * moods.length) % moods.length];
+        setInterval(function () {
+            moodEl.textContent = moods[Math.floor(Math.random() * moods.length)];
+        }, 1800000);
+    }
+
+    /* ── Fade-in main wrapper ── */
+    document.addEventListener('DOMContentLoaded', function () {
+        var el = document.querySelector('.wx-fade-in');
+        if (el) setTimeout(function () { el.classList.add('visible'); }, 80);
+    });
+})();
+
+/* ── Star / particle canvas ── */
+(function () {
+    var canvas = document.getElementById('wxStarCanvas');
+    if (!canvas) return;
+    var ctx = canvas.getContext('2d');
+    var W, H, particles = [];
+
+    function resize() {
+        W = canvas.width  = window.innerWidth;
+        H = canvas.height = window.innerHeight;
+    }
+
+    function Particle() {
+        this.reset();
+    }
+    Particle.prototype.reset = function () {
+        this.x  = Math.random() * W;
+        this.y  = Math.random() * H;
+        this.r  = Math.random() * 1.6 + 0.4;
+        this.vx = (Math.random() - 0.5) * 0.18;
+        this.vy = Math.random() * 0.12 + 0.02;
+        this.a  = Math.random() * 0.45 + 0.08;
+        /* cool blues and lavenders */
+        var t = Math.random();
+        if (t < 0.65) {
+            this.color = 'rgba(' + (90 + Math.floor(Math.random()*60)) + ',' +
+                                   (150 + Math.floor(Math.random()*80)) + ',' +
+                                   (220 + Math.floor(Math.random()*35)) + ',' + this.a + ')';
+        } else {
+            this.color = 'rgba(190,160,255,' + this.a + ')';  /* lavender */
+        }
+    };
+    Particle.prototype.update = function () {
+        this.x += this.vx;
+        this.y += this.vy;
+        if (this.y > H + 10) { this.y = -10; this.x = Math.random() * W; }
+        if (this.x < -10) this.x = W + 10;
+        if (this.x > W + 10) this.x = -10;
+    };
+    Particle.prototype.draw = function () {
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.r, 0, Math.PI * 2);
+        ctx.fillStyle = this.color;
+        ctx.fill();
+    };
+
+    function init() {
+        resize();
+        particles = [];
+        var count = Math.min(Math.floor(W * H / 8000), 200);
+        for (var i = 0; i < count; i++) particles.push(new Particle());
+    }
+
+    function loop() {
+        ctx.clearRect(0, 0, W, H);
+        for (var i = 0; i < particles.length; i++) {
+            particles[i].update();
+            particles[i].draw();
+        }
+        requestAnimationFrame(loop);
+    }
+
+    window.addEventListener('resize', init);
+    init();
+    loop();
+})();
+</script>
+
+{% block extra_js %}{% endblock %}
+</body>
+</html>

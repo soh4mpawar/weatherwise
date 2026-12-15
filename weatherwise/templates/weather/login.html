@@ -1,0 +1,279 @@
+{% extends 'weather/base.html' %}
+{% load static %}
+
+{% block content %}
+
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+
+  /* ── Auth shell ── */
+  .auth-shell {
+    min-height: 68vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem 1rem;
+  }
+
+  /* ── Panel ── */
+  .auth-panel {
+    background: rgba(8, 18, 38, 0.65);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 0.5px solid rgba(56, 189, 248, 0.3);
+    border-radius: 24px;
+    padding: 2.6rem 2.2rem;
+    width: 100%;
+    max-width: 440px;
+    box-shadow: 0 32px 64px -16px rgba(0, 0, 0, 0.6),
+                inset 0 0.5px 0 rgba(255, 255, 255, 0.06);
+    opacity: 0;
+    transform: translateY(18px);
+    animation: authReveal 0.55s ease 0.08s forwards;
+  }
+  @keyframes authReveal {
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ── Logo / header ── */
+  .auth-logo-wrap {
+    text-align: center;
+    margin-bottom: 2rem;
+  }
+  .auth-icon-box {
+    width: 66px;
+    height: 66px;
+    background: linear-gradient(135deg, #2563eb, #7c3aed);
+    border-radius: 20px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.8rem;
+    color: white;
+    box-shadow: 0 10px 28px rgba(37, 99, 235, 0.4);
+    margin-bottom: 1.1rem;
+    transition: transform 0.2s ease;
+  }
+  .auth-icon-box:hover { transform: scale(1.04) rotate(4deg); }
+  .auth-title {
+    font-size: 1.7rem;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    background: linear-gradient(135deg, #ffffff, #93c5fd);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    margin-bottom: 4px;
+  }
+  .auth-sub {
+    font-size: 0.82rem;
+    color: rgba(180, 210, 255, 0.6);
+    font-weight: 400;
+  }
+
+  /* ── Divider ── */
+  .auth-divider {
+    border: none;
+    border-top: 0.5px solid rgba(56, 189, 248, 0.15);
+    margin: 1.6rem 0;
+  }
+
+  /* ── Form fields ── */
+  .auth-field { margin-bottom: 1.1rem; }
+  .auth-label {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: rgba(200, 225, 255, 0.75);
+    margin-bottom: 6px;
+    letter-spacing: 0.3px;
+  }
+  .auth-label i { color: #38bdf8; font-size: 0.75rem; }
+
+  .auth-input-wrap { position: relative; }
+  .auth-input {
+    width: 100%;
+    background: rgba(5, 14, 30, 0.7) !important;
+    border: 0.5px solid rgba(96, 165, 250, 0.3) !important;
+    border-radius: 12px !important;
+    padding: 0.72rem 1rem 0.72rem 2.6rem !important;
+    color: white !important;
+    font-size: 0.9rem;
+    transition: border-color 0.18s, box-shadow 0.18s;
+    outline: none !important;
+  }
+  .auth-input::placeholder { color: rgba(150, 185, 225, 0.35); font-size: 0.85rem; }
+  .auth-input:focus {
+    border-color: #38bdf8 !important;
+    box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.15) !important;
+    background: rgba(5, 14, 30, 0.85) !important;
+  }
+  .auth-input-icon {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: rgba(96, 165, 250, 0.5);
+    font-size: 0.8rem;
+    pointer-events: none;
+    transition: color 0.18s;
+  }
+  .auth-input-wrap:focus-within .auth-input-icon { color: #38bdf8; }
+
+  /* ── Submit button ── */
+  .auth-submit {
+    width: 100%;
+    background: linear-gradient(105deg, #2563eb, #7c3aed);
+    border: none;
+    border-radius: 50px;
+    padding: 0.82rem;
+    font-weight: 700;
+    font-size: 0.92rem;
+    color: white;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+    box-shadow: 0 6px 20px rgba(37, 99, 235, 0.35);
+    margin-top: 0.4rem;
+    font-family: inherit;
+  }
+  .auth-submit:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 28px rgba(37, 99, 235, 0.5);
+    background: linear-gradient(105deg, #3b82f6, #8b5cf6);
+  }
+  .auth-submit:active { transform: scale(0.98); }
+
+  /* ── Error ── */
+  .auth-error {
+    background: rgba(220, 38, 38, 0.15);
+    border: 0.5px solid rgba(239, 68, 68, 0.5);
+    border-radius: 12px;
+    padding: 10px 14px;
+    color: #fca5a5;
+    font-size: 0.8rem;
+    margin-bottom: 1.2rem;
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .auth-error i { color: #f87171; margin-top: 1px; flex-shrink: 0; }
+
+  /* ── Footer link ── */
+  .auth-footer {
+    text-align: center;
+    margin-top: 1.6rem;
+    padding-top: 1.4rem;
+    border-top: 0.5px solid rgba(56, 189, 248, 0.12);
+    font-size: 0.82rem;
+    color: rgba(180, 210, 255, 0.55);
+  }
+  .auth-footer a {
+    color: #38bdf8;
+    font-weight: 600;
+    text-decoration: none;
+    transition: color 0.15s;
+  }
+  .auth-footer a:hover { color: #7dd3fc; text-decoration: underline; }
+
+  /* ── Decorative background orbs ── */
+  .auth-orb {
+    position: fixed;
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: -1;
+    filter: blur(60px);
+    opacity: 0;
+    animation: orbFade 1.2s ease 0.3s forwards;
+  }
+  @keyframes orbFade { to { opacity: 1; } }
+  .auth-orb-1 {
+    width: 320px; height: 320px;
+    background: rgba(37, 99, 235, 0.12);
+    bottom: 8%; right: -6%;
+    animation-duration: 1s;
+  }
+  .auth-orb-2 {
+    width: 240px; height: 240px;
+    background: rgba(124, 58, 237, 0.1);
+    top: 12%; left: -4%;
+    animation-duration: 1.4s;
+  }
+
+  @media (max-width: 480px) {
+    .auth-panel { padding: 2rem 1.4rem; border-radius: 18px; }
+    .auth-title { font-size: 1.45rem; }
+    .auth-icon-box { width: 54px; height: 54px; font-size: 1.5rem; border-radius: 16px; }
+  }
+</style>
+
+<!-- Soft background orbs -->
+<div class="auth-orb auth-orb-1"></div>
+<div class="auth-orb auth-orb-2"></div>
+
+<div class="auth-shell">
+  <div class="auth-panel">
+
+    <!-- Logo & header -->
+    <div class="auth-logo-wrap">
+      <div class="auth-icon-box">
+        <i class="fas fa-cloud-moon"></i>
+      </div>
+      <div class="auth-title">Welcome back</div>
+      <div class="auth-sub">Sign in to your WeatherWise account</div>
+    </div>
+
+    <!-- Error messages -->
+    {% if form.non_field_errors %}
+    <div class="auth-error">
+      <i class="fas fa-exclamation-circle"></i>
+      <span>{{ form.non_field_errors }}</span>
+    </div>
+    {% endif %}
+
+    <!-- Form -->
+    <form method="post" class="auth-form" autocomplete="on">
+      {% csrf_token %}
+
+      <div class="auth-field">
+        <label class="auth-label" for="id_username">
+          <i class="fas fa-user"></i> Username
+        </label>
+        <div class="auth-input-wrap">
+          <i class="fas fa-user auth-input-icon"></i>
+          <input type="text" name="username" id="id_username"
+                 class="auth-input" placeholder="Your username"
+                 autofocus required autocomplete="username">
+        </div>
+      </div>
+
+      <div class="auth-field">
+        <label class="auth-label" for="id_password">
+          <i class="fas fa-lock"></i> Password
+        </label>
+        <div class="auth-input-wrap">
+          <i class="fas fa-lock auth-input-icon"></i>
+          <input type="password" name="password" id="id_password"
+                 class="auth-input" placeholder="Your password"
+                 required autocomplete="current-password">
+        </div>
+      </div>
+
+      <button type="submit" class="auth-submit">
+        <i class="fas fa-sign-in-alt"></i> Sign In
+      </button>
+    </form>
+
+    <div class="auth-footer">
+      New to WeatherWise? <a href="{% url 'register' %}">Create a free account</a>
+    </div>
+
+  </div>
+</div>
+
+{% endblock %}

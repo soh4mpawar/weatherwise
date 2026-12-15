@@ -1,0 +1,451 @@
+{% extends 'weather/base.html' %}
+{% load static %}
+
+{% block content %}
+
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+
+  /* ── Shell ── */
+  .reg-shell {
+    min-height: 68vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem 1rem;
+  }
+
+  /* ── Panel ── */
+  .reg-panel {
+    background: rgba(8, 18, 38, 0.65);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 0.5px solid rgba(56, 189, 248, 0.28);
+    border-radius: 24px;
+    padding: 2.6rem 2.4rem;
+    width: 100%;
+    max-width: 500px;
+    box-shadow: 0 32px 64px -16px rgba(0, 0, 0, 0.6),
+                inset 0 0.5px 0 rgba(255, 255, 255, 0.05);
+    opacity: 0;
+    transform: translateY(18px);
+    animation: regReveal 0.55s ease 0.08s forwards;
+  }
+  @keyframes regReveal {
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ── Logo / header ── */
+  .reg-logo-wrap {
+    text-align: center;
+    margin-bottom: 2rem;
+  }
+  .reg-icon-box {
+    width: 66px;
+    height: 66px;
+    background: linear-gradient(135deg, #2563eb, #7c3aed);
+    border-radius: 20px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.8rem;
+    color: white;
+    box-shadow: 0 10px 28px rgba(37, 99, 235, 0.4);
+    margin-bottom: 1.1rem;
+    transition: transform 0.2s ease;
+  }
+  .reg-icon-box:hover { transform: scale(1.05) rotate(4deg); }
+  .reg-title {
+    font-size: 1.7rem;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    background: linear-gradient(135deg, #ffffff, #93c5fd);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    margin-bottom: 4px;
+  }
+  .reg-sub {
+    font-size: 0.82rem;
+    color: rgba(180, 210, 255, 0.55);
+    font-weight: 400;
+  }
+
+  /* ── Progress dots ── */
+  .reg-steps {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    margin-bottom: 1.6rem;
+  }
+  .reg-step-dot {
+    width: 28px;
+    height: 4px;
+    border-radius: 4px;
+    background: rgba(96, 165, 250, 0.2);
+    transition: background 0.3s;
+  }
+  .reg-step-dot.active { background: #38bdf8; }
+
+  /* ── Fields ── */
+  .reg-field { margin-bottom: 1rem; }
+  .reg-label {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: rgba(200, 225, 255, 0.72);
+    margin-bottom: 6px;
+    letter-spacing: 0.2px;
+  }
+  .reg-label i { color: #38bdf8; font-size: 0.72rem; flex-shrink: 0; }
+
+  .reg-input-wrap { position: relative; }
+  .reg-input-icon {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: rgba(96, 165, 250, 0.45);
+    font-size: 0.78rem;
+    pointer-events: none;
+    transition: color 0.18s;
+  }
+  .reg-input-wrap:focus-within .reg-input-icon { color: #38bdf8; }
+
+  .reg-input-wrap input {
+    width: 100%;
+    background: rgba(5, 14, 30, 0.7) !important;
+    border: 0.5px solid rgba(96, 165, 250, 0.28) !important;
+    border-radius: 12px !important;
+    padding: 0.72rem 1rem 0.72rem 2.6rem !important;
+    color: white !important;
+    font-size: 0.88rem;
+    transition: border-color 0.18s, box-shadow 0.18s;
+    outline: none !important;
+    font-family: inherit;
+  }
+  .reg-input-wrap input::placeholder { color: rgba(150, 185, 225, 0.3); font-size: 0.82rem; }
+  .reg-input-wrap input:focus {
+    border-color: #38bdf8 !important;
+    box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.13) !important;
+    background: rgba(5, 14, 30, 0.88) !important;
+  }
+
+  /* Valid state */
+  .reg-input-wrap input:valid:not(:placeholder-shown) {
+    border-color: rgba(74, 222, 128, 0.4) !important;
+  }
+
+  /* ── Help text ── */
+  .reg-help {
+    font-size: 0.68rem;
+    color: rgba(150, 185, 225, 0.4);
+    margin-top: 4px;
+    line-height: 1.45;
+    padding-left: 4px;
+  }
+
+  /* ── Field errors ── */
+  .reg-field-error {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    margin-top: 5px;
+    font-size: 0.72rem;
+    color: #fca5a5;
+  }
+  .reg-field-error i { color: #f87171; margin-top: 1px; flex-shrink: 0; font-size: 0.65rem; }
+
+  /* ── Non-field errors ── */
+  .reg-error-banner {
+    background: rgba(220, 38, 38, 0.12);
+    border: 0.5px solid rgba(239, 68, 68, 0.4);
+    border-radius: 12px;
+    padding: 10px 14px;
+    margin-bottom: 1.2rem;
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    font-size: 0.78rem;
+    color: #fca5a5;
+  }
+  .reg-error-banner i { color: #f87171; flex-shrink: 0; margin-top: 1px; }
+
+  /* ── Password strength bar ── */
+  .pw-strength-wrap { margin-top: 6px; }
+  .pw-strength-track {
+    height: 3px;
+    background: rgba(255,255,255,0.08);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .pw-strength-fill {
+    height: 100%;
+    border-radius: 4px;
+    width: 0%;
+    transition: width 0.3s ease, background 0.3s;
+    background: #4ade80;
+  }
+  .pw-strength-label {
+    font-size: 0.64rem;
+    color: rgba(150, 185, 225, 0.45);
+    margin-top: 3px;
+  }
+
+  /* ── Divider ── */
+  .reg-divider {
+    border: none;
+    border-top: 0.5px solid rgba(56, 189, 248, 0.1);
+    margin: 1.4rem 0 1.2rem;
+  }
+
+  /* ── Submit ── */
+  .reg-submit {
+    width: 100%;
+    background: linear-gradient(105deg, #2563eb, #7c3aed);
+    border: none;
+    border-radius: 50px;
+    padding: 0.84rem;
+    font-weight: 700;
+    font-size: 0.92rem;
+    color: white;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+    box-shadow: 0 6px 20px rgba(37, 99, 235, 0.35);
+    font-family: inherit;
+  }
+  .reg-submit:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 28px rgba(37, 99, 235, 0.5);
+    background: linear-gradient(105deg, #3b82f6, #8b5cf6);
+  }
+  .reg-submit:active { transform: scale(0.98); }
+
+  /* ── Footer ── */
+  .reg-footer {
+    text-align: center;
+    margin-top: 1.6rem;
+    padding-top: 1.4rem;
+    border-top: 0.5px solid rgba(56, 189, 248, 0.1);
+    font-size: 0.82rem;
+    color: rgba(180, 210, 255, 0.5);
+  }
+  .reg-footer a {
+    color: #38bdf8;
+    font-weight: 600;
+    text-decoration: none;
+    transition: color 0.15s;
+  }
+  .reg-footer a:hover { color: #7dd3fc; text-decoration: underline; }
+
+  /* ── Background orbs ── */
+  .reg-orb {
+    position: fixed;
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: -1;
+    filter: blur(70px);
+    opacity: 0;
+    animation: regOrbIn 1.2s ease 0.2s forwards;
+  }
+  @keyframes regOrbIn { to { opacity: 1; } }
+  .reg-orb-1 {
+    width: 320px; height: 320px;
+    background: rgba(37, 99, 235, 0.1);
+    bottom: 4%; right: -6%;
+  }
+  .reg-orb-2 {
+    width: 240px; height: 240px;
+    background: rgba(124, 58, 237, 0.1);
+    top: 8%; left: -5%;
+  }
+
+  /* ── Benefits strip ── */
+  .reg-benefits {
+    display: flex;
+    justify-content: center;
+    gap: 18px;
+    flex-wrap: wrap;
+    margin-bottom: 1.6rem;
+  }
+  .reg-benefit {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.72rem;
+    color: rgba(180, 210, 255, 0.5);
+  }
+  .reg-benefit i { color: #4ade80; font-size: 0.65rem; }
+
+  @media (max-width: 480px) {
+    .reg-panel { padding: 2rem 1.4rem; border-radius: 18px; }
+    .reg-title { font-size: 1.45rem; }
+    .reg-icon-box { width: 54px; height: 54px; font-size: 1.5rem; border-radius: 16px; }
+  }
+</style>
+
+<!-- Background orbs -->
+<div class="reg-orb reg-orb-1"></div>
+<div class="reg-orb reg-orb-2"></div>
+
+<div class="reg-shell">
+  <div class="reg-panel">
+
+    <!-- Header -->
+    <div class="reg-logo-wrap">
+      <div class="reg-icon-box">
+        <i class="fas fa-cloud-sun-rain"></i>
+      </div>
+      <div class="reg-title">Join WeatherWise</div>
+      <div class="reg-sub">Create your free account to unlock all features</div>
+    </div>
+
+    <!-- Progress dots -->
+    <div class="reg-steps">
+      <div class="reg-step-dot active"></div>
+      <div class="reg-step-dot active"></div>
+      <div class="reg-step-dot"></div>
+    </div>
+
+    <!-- Benefits -->
+    <div class="reg-benefits">
+      <div class="reg-benefit"><i class="fas fa-check-circle"></i> Save cities</div>
+      <div class="reg-benefit"><i class="fas fa-check-circle"></i> Custom units</div>
+      <div class="reg-benefit"><i class="fas fa-check-circle"></i> Mood insights</div>
+      <div class="reg-benefit"><i class="fas fa-check-circle"></i> Free forever</div>
+    </div>
+
+    <!-- Non-field errors -->
+    {% if form.non_field_errors %}
+    <div class="reg-error-banner">
+      <i class="fas fa-exclamation-circle"></i>
+      <span>{{ form.non_field_errors }}</span>
+    </div>
+    {% endif %}
+
+    <!-- Form -->
+    <form method="post" autocomplete="on">
+      {% csrf_token %}
+
+      {% for field in form %}
+      <div class="reg-field">
+        <label class="reg-label" for="{{ field.id_for_label }}">
+          {% if field.name == 'username' %}
+            <i class="fas fa-user"></i>
+          {% elif field.name == 'email' %}
+            <i class="fas fa-envelope"></i>
+          {% elif field.name == 'password1' %}
+            <i class="fas fa-lock"></i>
+          {% elif field.name == 'password2' %}
+            <i class="fas fa-check-circle"></i>
+          {% else %}
+            <i class="fas fa-edit"></i>
+          {% endif %}
+          {{ field.label }}
+        </label>
+
+        <div class="reg-input-wrap">
+          {% if field.name == 'username' %}
+            <i class="fas fa-user reg-input-icon"></i>
+          {% elif field.name == 'email' %}
+            <i class="fas fa-envelope reg-input-icon"></i>
+          {% elif field.name == 'password1' or field.name == 'password2' %}
+            <i class="fas fa-lock reg-input-icon"></i>
+          {% else %}
+            <i class="fas fa-pen reg-input-icon"></i>
+          {% endif %}
+          {{ field }}
+        </div>
+
+        {# Password strength bar for password1 #}
+        {% if field.name == 'password1' %}
+        <div class="pw-strength-wrap" id="pwStrengthWrap" style="display:none;">
+          <div class="pw-strength-track">
+            <div class="pw-strength-fill" id="pwStrengthFill"></div>
+          </div>
+          <div class="pw-strength-label" id="pwStrengthLabel"></div>
+        </div>
+        {% endif %}
+
+        {% if field.help_text %}
+        <div class="reg-help">{{ field.help_text|safe }}</div>
+        {% endif %}
+
+        {% for error in field.errors %}
+        <div class="reg-field-error">
+          <i class="fas fa-exclamation-circle"></i>
+          <span>{{ error }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      {% endfor %}
+
+      <hr class="reg-divider">
+
+      <button type="submit" class="reg-submit">
+        <i class="fas fa-user-plus"></i> Create account
+      </button>
+    </form>
+
+    <div class="reg-footer">
+      Already have an account? <a href="{% url 'login' %}">Sign in</a>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  /* ── Add placeholder attrs to Django inputs ── */
+  document.addEventListener('DOMContentLoaded', function () {
+    var placeholders = {
+      username:  'Choose a username',
+      email:     'your@email.com',
+      password1: 'Create a strong password',
+      password2: 'Repeat your password'
+    };
+    Object.keys(placeholders).forEach(function (name) {
+      var el = document.querySelector('[name="' + name + '"]');
+      if (el) el.setAttribute('placeholder', placeholders[name]);
+    });
+
+    /* ── Password strength meter ── */
+    var pw1 = document.querySelector('[name="password1"]');
+    var wrap = document.getElementById('pwStrengthWrap');
+    var fill = document.getElementById('pwStrengthFill');
+    var lbl  = document.getElementById('pwStrengthLabel');
+
+    if (pw1 && fill && lbl && wrap) {
+      pw1.addEventListener('input', function () {
+        var val = pw1.value;
+        wrap.style.display = val.length ? 'block' : 'none';
+        var score = 0;
+        if (val.length >= 8)  score++;
+        if (/[A-Z]/.test(val)) score++;
+        if (/[0-9]/.test(val)) score++;
+        if (/[^A-Za-z0-9]/.test(val)) score++;
+
+        var levels = [
+          { pct: '20%', color: '#ef4444', text: 'Too short' },
+          { pct: '40%', color: '#f97316', text: 'Weak' },
+          { pct: '65%', color: '#eab308', text: 'Fair' },
+          { pct: '85%', color: '#22c55e', text: 'Good' },
+          { pct: '100%',color: '#4ade80', text: 'Strong' }
+        ];
+        var lvl = levels[Math.min(score, 4)];
+        fill.style.width  = lvl.pct;
+        fill.style.background = lvl.color;
+        lbl.textContent   = lvl.text;
+        lbl.style.color   = lvl.color;
+      });
+    }
+  });
+</script>
+
+{% endblock %}
