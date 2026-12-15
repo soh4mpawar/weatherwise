@@ -490,6 +490,7 @@
             <!-- Links -->
             <div class="collapse navbar-collapse d-lg-flex justify-content-end" id="wxNav">
                 <ul class="navbar-nav align-items-center gap-1 mt-2 mt-lg-0">
+                    <li class="nav-item"><a class="nav-link" href="{% url 'compare' %}">Compare</a></li>
                     <li class="nav-item">
                         <a class="nav-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}"
                            href="{% url 'dashboard' %}">

@@ -1,5 +1,7 @@
 # WeatherWise
 
+![CI](https://github.com/soh4mpawar/weatherwise/actions/workflows/ci.yml/badge.svg)
+
 A full-stack Django weather dashboard for checking current conditions, 5-day temperature trends, 24-hour precipitation estimates, and interactive city maps, with user accounts for saving favorite locations and display preferences.
 
 ## Screenshots
@@ -13,6 +15,12 @@ A full-stack Django weather dashboard for checking current conditions, 5-day tem
 ### 5-Day Temperature Forecast & Conditions
 ![WeatherWise Forecast Chart and Conditions](docs/screenshots/dashboard-charts.png)
 
+### Precipitation, Saved Locations & Interactive Map
+![WeatherWise Precipitation and Map](docs/screenshots/dashboard-map.png)
+
+### Multi-City Comparison
+![WeatherWise City Comparison](docs/screenshots/compare.png)
+
 ### Profile & Preferences
 ![WeatherWise Profile Settings](docs/screenshots/profile.png)
 
@@ -25,6 +33,8 @@ A full-stack Django weather dashboard for checking current conditions, 5-day tem
 - **API Fallback & Caching**: Uses OpenWeatherMap when `OPENWEATHER_API_KEY` is configured and automatically falls back to Open-Meteo geocoding and forecast APIs when no key is set or a request fails, with Django cache support.
 - **User Accounts & Favorites**: Supports registration, login/logout, password changes, per-user settings (`default_city`, `units`, `show_mood_suggestions`), and saving/removing favorite cities.
 - **Admin Integration**: Customizes Django Admin (`weather/admin.py`) with inline `UserProfile` and `FavoriteLocation` management on the `User` admin page.
+- **City comparison**: Compare current temperature, humidity, wind and US AQI for two to four cities at `/compare/`; signed-in users can start with saved favorites.
+- **Air quality and UV**: Displays Open-Meteo air quality measurements alongside weather conditions.
 
 ## Tech Stack
 
@@ -102,7 +112,7 @@ weatherwise/
 3. **Install dependencies**
 
    ```bash
-   pip install django requests
+   pip install -r requirements.txt
    ```
 
 4. **Configure environment variables (optional for Open-Meteo fallback)**
@@ -140,17 +150,26 @@ weatherwise/
 | --- | --- | --- |
 | `/` | Public | Landing page with feature overview and quick entry |
 | `/dashboard/` | Public / Auth | Weather dashboard (`?city=<name>` supported) |
+| `/compare/` | Public / Auth | Compare cities (`?cities=London,Tokyo,Delhi`) |
 | `/register/` | Public | Create a new user account |
 | `/login/` | Public | Sign in to an existing account |
 | `/logout/` | Auth | Sign out and redirect to home |
 | `/profile/` | Auth | Update default city, units, and mood suggestions |
 | `/profile/password/` | Auth | Change account password |
 | `/add-favorite/` | Auth (POST) | Save a city to favorites |
-| `/remove-favorite/<id>/` | Auth | Remove a saved city |
+| `/remove-favorite/<id>/` | Auth (POST) | Remove a saved city |
 | `/weather-data/` | Public | JSON endpoint returning current and forecast data |
 | `/admin/` | Staff | Django admin panel |
 
 ## Data Models
+
+## Architecture, testing and deployment
+
+OpenWeatherMap is the primary provider when a key is configured. Open-Meteo supplies a fallback forecast and air quality. Geocoding, weather responses, the shared fallback payload, and air quality use Django's cache with separate TTLs. The default local-memory cache is per process; configure a shared Django cache for multi-worker deployments. The comparison view fetches cities concurrently.
+
+From `weatherwise/`, run `python manage.py check` and `python manage.py test`. Tests mock provider requests and do not require API keys or network access. GitHub Actions runs these checks on pushes and pull requests.
+
+For deployment, set a unique `DJANGO_SECRET_KEY`, `DEBUG=false`, comma-separated `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`, and optionally `DATABASE_URL` and `OPENWEATHER_API_KEY`. SQLite is used when `DATABASE_URL` is absent. Set `STATIC_ROOT` to change the collected static directory. Run `python manage.py migrate` before serving traffic. WhiteNoise serves collected static files. Build with `docker build -t weatherwise .` and run with environment variables supplied to the container; the image collects static assets and starts Gunicorn. Use persistent storage or PostgreSQL for production data.
 
 - **`UserProfile`**: One-to-one with Django `User`, storing `default_city` (default `'London'`), `units` (`'metric'` or `'imperial'`), and `show_mood_suggestions` (boolean). Automatically created via `post_save` signal on user creation.
 - **`FavoriteLocation`**: Foreign key to `User`, storing `city_name`, `lat`, and `lon`, with a `unique_together` constraint on `(user, city_name)`.

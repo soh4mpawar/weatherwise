@@ -1,0 +1,20 @@
+{% extends 'weather/base.html' %}
+{% block content %}
+<div class="container py-5" style="color: white;">
+  <h1>Compare cities</h1><p>Compare current conditions and air quality for two to four cities.</p>
+  <form method="get" class="d-flex gap-2 mb-4"><label for="cities" class="visually-hidden">Cities, separated by commas</label><input class="form-control" id="cities" name="cities" value="{{ cities }}" placeholder="London, Tokyo, Delhi"><button class="btn btn-primary">Compare</button></form>
+  {% if error %}<p>Please enter at least two cities.</p>{% endif %}
+  <div class="table-responsive"><table class="table table-dark table-striped"><thead><tr><th>City</th><th>Temperature</th><th>Humidity</th><th>Wind</th><th>US AQI</th></tr></thead>
+    <tbody>{% for row in rows %}<tr><th>{{ row.city }}</th>{% if row.current %}<td>{{ row.current.main.temp|default_if_none:'—' }}°{% if units == 'metric' %}C{% else %}F{% endif %}</td><td>{{ row.current.main.humidity|default_if_none:'—' }}%</td><td>{{ row.current.wind.speed|default_if_none:'—' }} {% if units == 'metric' %}m/s{% else %}mph{% endif %}</td>{% else %}<td colspan="3">Weather unavailable</td>{% endif %}<td>{{ row.air.us_aqi|default_if_none:'—' }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {{ chart|json_script:'comparison-data' }}
+  <div class="row"><div class="col-md-6"><canvas id="temperature"></canvas></div><div class="col-md-6"><canvas id="humidity"></canvas></div><div class="col-md-6"><canvas id="wind"></canvas></div><div class="col-md-6"><canvas id="aqi"></canvas></div></div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
+<script>
+const comparison = JSON.parse(document.getElementById('comparison-data').textContent);
+for (const [id, label] of Object.entries({temperature:'Temperature (°{% if units == "metric" %}C{% else %}F{% endif %})', humidity:'Humidity (%)', wind:'Wind ({% if units == "metric" %}m/s{% else %}mph{% endif %})', aqi:'US AQI'})) {
+  new Chart(document.getElementById(id), {type:'bar', data:{labels:comparison.labels, datasets:[{label:label, data:comparison[id], backgroundColor:'#38bdf8'}]}, options:{plugins:{legend:{labels:{color:'white'}}}, scales:{x:{ticks:{color:'white'}}, y:{ticks:{color:'white'}}}}});
+}
+</script>
+{% endblock %}

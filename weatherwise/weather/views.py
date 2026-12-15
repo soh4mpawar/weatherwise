@@ -1,13 +1,16 @@
 import copy
 import json
+from concurrent.futures import ThreadPoolExecutor
+from django.conf import settings
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth import login, authenticate
 from django.contrib import messages
 from django.http import JsonResponse
+from django.views.decorators.http import require_POST
 from .forms import UserRegisterForm, UserProfileForm
 from .models import FavoriteLocation, UserProfile
-from .weather_api import get_current_weather, get_forecast, get_coordinates
+from .weather_api import get_current_weather, get_forecast, get_coordinates, get_air_quality
 from django.core.cache import cache
 
 
@@ -29,8 +32,9 @@ def normalize_weather_data(weather_data):
     if isinstance(main, dict):
         if 'temp' in main:
             main['temp'] = round_temperature(main['temp'])
-        if 'feels_like' in main:
-            main['feels_like'] = round_temperature(main['feels_like'])
+        for field in ('feels_like', 'temp_min', 'temp_max'):
+            if field in main:
+                main[field] = round_temperature(main[field])
 
     forecast_list = normalized.get('list')
     if isinstance(forecast_list, list):
@@ -134,6 +138,7 @@ def add_favorite(request):
     return redirect('dashboard')
 
 @login_required
+@require_POST
 def remove_favorite(request, fav_id):
     fav = get_object_or_404(FavoriteLocation, id=fav_id, user=request.user)
     fav.delete()
@@ -164,6 +169,8 @@ def dashboard(request):
     current = normalize_weather_data(get_current_weather(city, units))
     forecast = normalize_weather_data(get_forecast(city, units))
     forecast_summary = build_forecast_summary(forecast)
+    coord = (current or {}).get('coord') or {}
+    air_quality = get_air_quality(coord.get('lat'), coord.get('lon'))
 
     timezone_offset = None
     timezone_name = None
@@ -181,6 +188,8 @@ def dashboard(request):
     context = {
         'city': city,
         'current': current,
+        'air_quality': air_quality,
+        'OWM_API_KEY': settings.OPENWEATHER_API_KEY,
         'forecast': forecast,
         'forecast_json': json.dumps(forecast or {}),
         'forecast_summary': forecast_summary,
@@ -225,6 +234,37 @@ def dashboard(request):
         context['favorites'] = request.user.favorites.all()
 
     return render(request, 'weather/dashboard.html', context)
+
+
+def compare(request):
+    requested = request.GET.get('cities')
+    if requested is not None:
+        cities = [city.strip() for city in requested.split(',') if city.strip()]
+    elif request.user.is_authenticated:
+        cities = list(request.user.favorites.values_list('city_name', flat=True)[:4])
+    else:
+        cities = []
+    unique = {}
+    for city in cities:
+        unique.setdefault(city.casefold(), city)
+    cities = list(unique.values())[:4]
+    if not cities and requested is None:
+        cities = ['London', 'Tokyo']
+    profile = UserProfile.objects.get_or_create(user=request.user)[0] if request.user.is_authenticated else None
+    units = profile.units if profile else 'metric'
+    def fetch(city):
+        current = normalize_weather_data(get_current_weather(city, units))
+        coord = (current or {}).get('coord') or {}
+        return {'city': city, 'current': current,
+                'air': get_air_quality(coord.get('lat'), coord.get('lon'))}
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        rows = list(executor.map(fetch, cities))
+    chart = {'labels': cities, 'temperature': [(r['current'] or {}).get('main', {}).get('temp') for r in rows],
+             'humidity': [(r['current'] or {}).get('main', {}).get('humidity') for r in rows],
+             'wind': [(r['current'] or {}).get('wind', {}).get('speed') for r in rows],
+             'aqi': [(r['air'] or {}).get('us_aqi') for r in rows]}
+    return render(request, 'weather/compare.html', {'rows': rows, 'cities': ','.join(cities),
+                  'chart': chart, 'units': units, 'error': len(cities) < 2})
 
 def weather_data_json(request):
     """API endpoint for AJAX calls – returns fresh weather data."""

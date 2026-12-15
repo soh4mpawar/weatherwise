@@ -961,6 +961,7 @@
         <span class="loc-pulse"></span>
         {{ city }} &nbsp;·&nbsp; <span id="wx-live-clock"></span>
       </div>
+      <small>{{ current.source|default:'Weather' }} · {{ current.cache_status|default:'fresh' }}</small>
       <div class="hero-city-name">{{ city }}</div>
       <div class="hero-big-temp">
         {{ current.main.temp }}<sup>°{{ temp_unit }}</sup>
@@ -979,6 +980,10 @@
              alt="{{ current.weather.0.description }}">
       </div>
     </div>
+  </div>
+
+  <div class="hero-feels-text" style="margin: 1rem 0;">
+    Air quality &amp; UV · {% if air_quality %}US AQI: {{ air_quality.us_aqi|default_if_none:'—' }} · PM2.5: {{ air_quality.pm2_5|default_if_none:'—' }} µg/m³ · PM10: {{ air_quality.pm10|default_if_none:'—' }} µg/m³ · UV: {{ air_quality.uv_index|default_if_none:'—' }}{% else %}Unavailable{% endif %}
   </div>
 
   {# Stats strip #}
@@ -1210,11 +1215,10 @@
               </span>
               {{ fav.city_name }}
             </a>
-            <a href="{% url 'remove_favorite' fav.id %}"
-               onclick="return confirm('Remove {{ fav.city_name }}?')"
-               class="fav-remove-link">
+            <form method="post" action="{% url 'remove_favorite' fav.id %}">{% csrf_token %}
+            <button type="submit" class="fav-remove-link" style="background:none;border:0;">
               <i class="fas fa-trash-alt me-1"></i> Remove
-            </a>
+            </button></form>
           </div>
           {% empty %}
           <div class="fav-empty">
@@ -1752,19 +1756,23 @@ document.addEventListener('DOMContentLoaded', function () {
     if (pinFallback) pinFallback.style.display = 'none';
 
     try {
-      var map = L.map('weatherMap', { zoomControl: false, attributionControl: false })
+      var map = L.map('weatherMap', { zoomControl: false })
                  .setView([wxLat, wxLon], 8);
 
-      L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-        maxZoom: 19,
-        attribution: '&copy; OpenStreetMap &copy; CARTO'
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 16,
+        attribution: 'Tiles &copy; Esri'
+      }).addTo(map);
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 16
       }).addTo(map);
 
-      /* Weather tile overlay */
+      {% if OWM_API_KEY %}
       L.tileLayer(
-        'https://tile.openweathermap.org/map/clouds_new/{z}/{x}/{y}.png?appid={{ OWM_API_KEY }}',
+        'https://tile.openweathermap.org/map/clouds_new/{z}/{x}/{y}.png?appid={{ OWM_API_KEY|urlencode|escapejs }}',
         { opacity: 0.5, maxZoom: 19 }
       ).addTo(map);
+      {% endif %}
 
       var icon = L.divIcon({
         html: '<div style="font-size:1.8rem;line-height:1;filter:drop-shadow(0 3px 6px rgba(0,0,0,0.5));">📍</div>',
